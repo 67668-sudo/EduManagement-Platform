@@ -11,7 +11,47 @@
     </insert>
     <update id="updateStudent">
         update student
-        set name = #{name}, gender = #{gender}, no = #{no}, phone = #{phone}, degree = #{degree}, clazz_id = #{clazzId}, id_card = #{idCard}, is_college = #{isCollege}, address = #{address}, graduation_date = #{graduationDate}
+        <set>
+            <if test="name != null and name != ''">
+                name = #{name},
+            </if>
+
+            <if test="gender != null">
+                gender = #{gender},
+            </if>
+
+            <if test="no != null and no != ''">
+                no = #{no},
+            </if>
+
+            <if test="phone != null and phone != ''">
+                phone = #{phone},
+            </if>
+
+            <if test="degree != null">
+                degree = #{degree},
+            </if>
+
+            <if test="clazzId != null">
+                clazz_id = #{clazzId},
+            </if>
+
+            <if test="idCard != null and idCard != ''">
+                id_card = #{idCard},
+            </if>
+
+            <if test="isCollege != null">
+                is_college = #{isCollege},
+            </if>
+
+            <if test="address != null and address != ''">
+                address = #{address},
+            </if>
+
+            <if test="graduationDate != null">
+                graduation_date = #{graduationDate},
+            </if>
+        </set>
         where id = #{id}
     </update>
 
@@ -55,6 +95,48 @@
         select c.name, count(*) as value
         from student as s right join clazz as c on s.clazz_id = c.id
         group by c.name
+    </select>
+    <select id="listAllStudents" resultType="org.example.pojo.Student">
+        select * from student
+        <where>
+            <if test="name != null and name != ''">
+                name like concat('%', #{name}, '%')
+            </if>
+            <if test="no != null and no != ''">
+                no like concat('%', #{no}, '%')
+            </if>
+            <if test="phone != null and phone != ''">
+                phone = #{phone}
+            </if>
+            <if test="gender != null and gender != ''">
+                gender = #{gender}
+            </if>
+            <if test="degree != null and degree != ''">
+                degree = #{degree}
+            </if>
+            <if test="idCard != null and idCard != ''">
+                id_card = #{idCard}
+            </if>
+            <if test="isCollege != null and isCollege != ''">
+                is_college = #{isCollege}
+            </if>
+            <if test="address != null and address != ''">
+                address = #{address}
+            </if>
+            <if test="graduationDate != null and graduationDate != ''">
+                graduation_date = #{graduationDate}
+            </if>
+            <if test="violationCount != null and violationCount != ''">
+                violation_count = #{violationCount}
+            </if>
+            <if test="violationScore != null and violationScore != ''">
+                violation_score = #{violationScore}
+            </if>
+            <if test="clazzId != null and clazzId != ''">
+                clazz_id = #{clazzId}
+            </if>
+        </where>
+
     </select>
 
 </mapper>

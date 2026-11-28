@@ -37,4 +37,9 @@ public class DeptServiceImpl implements DeptService{
     public Dept getById(Integer id) {
         return deptMapper.getById(id);
     }
+
+    @Override
+    public List<Dept> list_all(String dept_name) {
+        return deptMapper.list_all(dept_name);
+    }
 }

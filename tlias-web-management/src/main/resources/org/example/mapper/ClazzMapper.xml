@@ -7,16 +7,33 @@
         insert into clazz (name, room,master_id, begin_date, end_date,update_time, subject)
         values (#{name}, #{room}, #{masterId}, #{beginDate}, #{endDate}, #{updateTime}, #{subject})
     </insert>
+
     <update id="update_clazz">
-        update clazz set
-                         name = #{name},
-                         room = #{room},
-                         master_id = #{masterId},
-                         begin_date = #{beginDate},
-                         end_date = #{endDate},
-                         update_time = #{updateTime},
-                         subject = #{subject}
-        where id = #{id}
+        UPDATE clazz
+        <set>
+            <if test="name != null and name != ''">
+                name = #{name},
+            </if>
+            <if test="room != null and room != ''">
+                room = #{room},
+            </if>
+            <if test="masterId != null and masterId != 0">
+                master_id = #{masterId},
+            </if>
+            <if test="beginDate != null and beginDate != ''">
+                begin_date = #{beginDate},
+            </if>
+            <if test="endDate != null and endDate != ''">
+                end_date = #{endDate},
+            </if>
+            <if test="updateTime != null">
+                update_time = #{updateTime},
+            </if>
+            <if test="subject != null and subject != 0">
+                subject = #{subject},
+            </if>
+        </set>
+        WHERE id = #{id}
     </update>
 
     <select id="selectByQueryParams" resultType="org.example.pojo.Clazz">
@@ -39,4 +56,38 @@
             </if>
         </where>
     </select>
+
+
+    <select id="list_all" resultType="org.example.pojo.Clazz">
+        select clazz.id,clazz.name,clazz.room,clazz.begin_date,clazz.end_date,clazz.subject,emp.name as masterName from clazz left join emp on clazz.master_id = emp.id
+        <where>
+            <if test="id != null and id != 0">
+                clazz.id = #{id}
+            </if>
+            <if test="name != null and name != ''">
+                clazz.name like CONCAT('%', #{name}, '%')
+            </if>
+            <if test="masterName != null and masterName != ''">
+                emp.name like CONCAT('%', #{masterName}, '%')
+            </if>
+            <if test="room != null and room != ''">
+                clazz.room = #{room}
+            </if>
+            <if test="masterId != null and masterId != 0">
+                clazz.master_id = #{masterId}
+            </if>
+            <if test="subject != null and subject != 0">
+                clazz.subject = #{subject}
+            </if>
+            <if test="beginDate != null and beginDate != ''">
+                clazz.begin_date = #{beginDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                clazz.end_date = #{endDate}
+            </if>
+        </where>
+    </select>
+
+
+
 </mapper>

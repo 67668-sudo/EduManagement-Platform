@@ -226,4 +226,9 @@ private CacheClient cacheClient;
         return clazzMapper.list();
     }
 
+    @Override
+    public List<Clazz> list_all(Clazz clazz) {
+        return clazzMapper.list_all(clazz);
+    }
+
 }

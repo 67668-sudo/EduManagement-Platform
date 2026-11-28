@@ -25,4 +25,6 @@ public interface DeptMapper {
     @Update("update dept set name = #{name}, update_time = #{updateTime} where id = #{id}")
     void update(Dept dept);
 
+    @Select("select * from dept where name = #{dept_name}")
+    List<Dept> list_all(String dept_name);
 }

@@ -11,4 +11,5 @@ public interface DeptService {
     void update(Dept dept);
     Dept getById(Integer id);
 
+    List<Dept> list_all(String dept_name);
 }

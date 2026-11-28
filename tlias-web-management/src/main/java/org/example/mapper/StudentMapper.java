@@ -14,7 +14,7 @@ import java.util.Map;
 @Mapper
 public interface StudentMapper {
 
-    @Select("select * from student where clazz_id = #{id} LIMIT 1")
+    @Select("select * from student where id = #{id} LIMIT 1")
     Student selectStudentById(Integer id);
 
     List<Student> getStudent(StudentQueryParam studentQueryParam);
@@ -43,4 +43,6 @@ public interface StudentMapper {
 
     @Select("SELECT e.* FROM emp e JOIN clazz c ON e.id = c.master_id WHERE c.id = #{clazzId}")
     Emp selectEmpById(Integer clazzId);
+
+    Student listAllStudents(Student student);
 }

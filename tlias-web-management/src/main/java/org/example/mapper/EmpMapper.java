@@ -50,4 +50,6 @@ public interface EmpMapper {
 
     @Select("select * from emp where phone = #{phone}")
     Emp selectByPhone(String phone);
+
+    List<Emp> list_all(Emp emp);
 }

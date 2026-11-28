@@ -31,7 +31,6 @@ public class ReFreshInterceptor implements HandlerInterceptor {
                              Object handler) throws Exception {
 
         String token = request.getHeader("token");
-
         // 没带 token，不属于本拦截器职责，放行交给后续
         if (token == null || token.isEmpty()) {
             return true;
@@ -57,8 +56,11 @@ public class ReFreshInterceptor implements HandlerInterceptor {
 
             // 把解析结果传给后续拦截器，避免重复解析
             request.setAttribute("claims", claims);
-        }catch (JwtException | IllegalArgumentException e){
-            log.debug("Token 已过期或格式错误");
+        }catch (JwtException | IllegalArgumentException e) {
+
+            log.warn("JWT 验证失败，异常类型：{}",
+                    e.getClass().getSimpleName());
+
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return false;
         }

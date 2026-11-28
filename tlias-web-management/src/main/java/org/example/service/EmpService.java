@@ -19,4 +19,6 @@ public interface EmpService {
     String sendVerifyCode(String phone);
 
     LoginInfo loginByPhone(Emp emp);
+
+    List<Emp>list_all(Emp emp);
 }

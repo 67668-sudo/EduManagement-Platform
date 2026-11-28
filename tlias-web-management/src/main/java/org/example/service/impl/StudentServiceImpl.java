@@ -61,21 +61,28 @@ public class StudentServiceImpl implements StudentService {
         studentMapper.updateStudentViolation(id, score);
         Student student = studentMapper.selectStudentById(id);
         Emp emp = studentMapper.selectEmpById(student.getClazzId());
-        ViolationAlert violationAlert = new ViolationAlert();
-        violationAlert.setStudentId(student.getId());
-        violationAlert.setStudentName(student.getName());
-        violationAlert.setMasterId(emp.getId());
-        violationAlert.setViolationScore(score);
-        violationAlert.setIsRead(0);
-        violationAlert.setCreateTime(LocalDateTime.now());
-        DisciplinaryNoticeWebSocket.sendMessage(student.getName()
-                + "同学在"
-                + violationAlert.getCreateTime()
-                + "违纪扣除"
-                + violationAlert.getViolationScore()
-                + "分"
-                + "请及时教导处理"
-                ,violationAlert);
+        if (emp != null && emp.getId() != null) {
+            ViolationAlert violationAlert = new ViolationAlert();
+            violationAlert.setStudentId(student.getId());
+            violationAlert.setStudentName(student.getName());
+            violationAlert.setMasterId(emp.getId());
+            violationAlert.setViolationScore(score);
+            violationAlert.setIsRead(0);
+            violationAlert.setCreateTime(LocalDateTime.now());
+            DisciplinaryNoticeWebSocket.sendMessage(student.getName()
+                    + "同学在"
+                    + violationAlert.getCreateTime()
+                    + "违纪扣除"
+                    + violationAlert.getViolationScore()
+                    + "分"
+                    + "请及时教导处理"
+                    ,violationAlert);
+        }
+    }
+
+    @Override
+    public Student listAllStudents(Student student) {
+        return studentMapper.listAllStudents(student);
     }
 
 

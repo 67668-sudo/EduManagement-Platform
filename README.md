@@ -1,8 +1,8 @@
 # 🚀 EduManagement 智能学习辅助系统
 
-> 一个基于 Spring Boot 4 + Vue 3 的后台管理系统，外加一个手写的阿里云 OSS Spring Boot Starter 🧩
+> 一个基于 Spring Boot 4 + Vue 3 的教务管理系统，包含 FastAPI 智能助手和手写的阿里云 OSS Spring Boot Starter 🧩
 >
-> 后端接口 + 前端页面 + 自定义组件 + 容器化部署，全在这一个仓库里 🙌
+> Java 业务后端、Python AI 后端、前端页面和部署配置都在这个仓库里 🙌
 >
 > ℹ️ **后端代码均为本人独立实现**；前端页面由 AI 辅助生成，仅用于演示接口的完整调用链路。
 
@@ -10,18 +10,20 @@
 
 一套面向教师的教务管理后台：能管部门、管员工、管班级、管学生、看统计报表、传文件，还带登录认证和操作日志。
 
-仓库里有三个主角：
-
-- 🏫 **主项目**：完整的业务后端，能直接跑起来
-- 🖥️ **前端页面**：AI 辅助生成的 Vue 3 管理界面，用于演示接口调用
-- 📦 **自定义 Starter**：自己按 Spring Boot 规范封装的 OSS 上传组件，主项目直接引依赖就能用
+- 🏫 **Java 业务后端** 提供教务管理接口和登录认证
+- 🤖 **Python AI 后端** 将自然语言指令转成对 Java 业务接口的调用
+- 🖥️ **前端页面** 包含 Vue 3 管理界面和独立构建的 AI 聊天助手
+- 📦 **自定义 Starter** 按 Spring Boot 规范封装 OSS 上传，供主项目使用
 
 ## 🗂️ 仓库结构
 
 | 目录 | 说明 |
 | --- | --- |
 | `tlias-web-management/` | 🏫 主项目：部门、员工、班级、学生、报表、文件上传、登录认证、操作日志 |
-| `frontend/` | 🖥️ 前端页面（Vue 3 构建产物），含登录页、业务页与图表 |
+| `ai-backend/FastAPIProject/` | 🤖 FastAPI AI 后端，包含 LangGraph 工作流、Agent 和 Java 接口客户端 |
+| `frontend/dist/` | 🖥️ 原管理界面的 Vue 3 构建产物 |
+| `frontend/ai-assistant/` | 💬 独立的 Vue 3 AI 助手源码与构建配置 |
+| `nginx-1.22.0-web/` | 🌐 Windows 本机管理页面和 v6 代理配置 |
 | `aliyun-oss-spring-boot-autoconfigure/` | 📦 自定义 Starter 的自动配置模块 |
 | `aliyun-oss-boot-starter/` | 🎁 自定义 Starter 的门面模块 |
 | `sql/` | 🗄️ 数据库脚本 |
@@ -38,6 +40,7 @@
 | 日志 | 📝 Logback、操作日志落库 |
 | 缓存 | ⚡ Redis（验证码存储、班级列表缓存，Jackson 序列化） |
 | 组件封装 | 🧩 自定义 Spring Boot Starter（阿里云 OSS） |
+| AI 服务 | 🤖 Python 3.13+、FastAPI、LangChain、LangGraph、DeepSeek |
 | 前端（演示用） | 🖥️ Vue 3、Vue Router、Pinia、Element Plus、Axios、ECharts、Vite（🤖 AI 辅助生成） |
 | 部署与运维 | 🐧 Linux、🐳 Docker、Docker Compose、Nginx |
 
@@ -66,7 +69,29 @@
 
 ## 🚀 快速体验
 
-用 Docker Compose 起全套服务后：
+### v6 AI 助手（Windows 本地）
+
+1. 按[业务后端运行说明](tlias-web-management/README.md)准备 MySQL、Redis 并启动 Java 服务，端口为 `8080`。
+2. 在 `ai-backend/FastAPIProject` 中配置环境变量 `DEEPSEEK_API_KEY`，也可以写入该目录下的本机 `.env`。使用 `uv` 安装依赖并启动 FastAPI。
+
+   ```powershell
+   uv sync --locked
+   uv run uvicorn main:app --host 127.0.0.1 --port 8001
+   ```
+
+3. 在 `frontend/ai-assistant` 中安装依赖并构建助手。Node.js 版本需满足 Vite 的要求（20.19+ 的 20.x，或 22.12+）。
+
+   ```powershell
+   npm.cmd ci
+   npm.cmd run build
+   ```
+
+4. 将支持 `http_sub_module` 的 Windows Nginx 可执行文件放在 `nginx-1.22.0-web` 目录，在该目录运行 `./nginx.exe -t` 检查配置，再运行 `./nginx.exe` 启动。如果 Nginx 已在运行，使用 `./nginx.exe -s reload` 加载配置。
+5. 打开 [http://localhost:90/](http://localhost:90/)，使用现有账号登录，点击管理页面右下角的助手。首次联调可以发送「查询所有部门」。
+
+Windows Nginx 将 `/api/` 转发到 Java `8080`，将 `/ai/chat` 转发到 FastAPI `8001`。Python 通过当前用户的 `token` 请求头调用 Java 接口。模型密钥和 Python 虚拟环境保存在本机。
+
+### Docker Compose 基础管理系统
 
 | 地址 | 说明 |
 | --- | --- |
@@ -77,7 +102,7 @@
 
 ## 🔨 构建
 
-三个后端模块存在依赖关系，需要按顺序构建（别跳步，不然会找不到依赖 🐟）：
+三个 Java Maven 模块存在依赖关系，需要依次构建。
 
 ```bash
 # 1️⃣ 自动配置模块
@@ -93,11 +118,12 @@ cd ../tlias-web-management
 mvn clean package -DskipTests
 ```
 
-🖥️ 前端 `frontend/dist` 是已构建好的产物，无需再次打包，直接由 Nginx 托管即可。
+🖥️ 原管理页面 `frontend/dist` 已预构建。AI 助手通过 `frontend/ai-assistant` 独立构建，生成的 JS 和 CSS 由 Windows Nginx 加载。
 
 ## 📚 文档导航
 
 - 🏃 主项目的本地运行与部署说明：[`tlias-web-management/README.md`](tlias-web-management/README.md)
+- 💬 AI 助手的构建与验证说明 [frontend/ai-assistant/README.md](frontend/ai-assistant/README.md)
 - 🧩 自定义 Starter 的使用说明：[`aliyun-oss-boot-starter/README.md`](aliyun-oss-boot-starter/README.md)
 - 🐳 部署配置：[`docker/`](docker/)
 - 🗄️ 数据库脚本：[`sql/tlias.sql`](sql/tlias.sql)
@@ -229,5 +255,20 @@ mvn clean package -DskipTests
 - 背景：`@ServerEndpoint` 不经过 Spring MVC 的 `HandlerInterceptor`，HTTP 层的登录校验对 WebSocket 完全无效
 - 风险类型：属于 OWASP API 安全风险中的「对象级授权失效」（BOLA / IDOR）
 - 验证方式：用自己的合法 token 连接他人 id，会被立即拒绝并记录告警日志
+
+---
+
+### 🎮 v6 · 2026-11-28 · AI 智能管理助手
+
+**✨ 新增**
+
+- 🤖 FastAPI Agent 支持用自然语言查询和管理员工、班级、部门、学生，以及查询和添加学生违纪记录。LangGraph 可将一条指令分配给多个业务 Agent。
+- 🔌 Java 新增员工、班级、部门和学生的查询接口，供 AI 助手按条件查找业务数据。
+- 💬 管理页面右下角新增悬浮助手，支持快捷示例、消息气泡、多条回复、加载和错误提示、键盘发送以及清空聊天。
+- 🔐 AI 请求复用当前用户的登录令牌。聊天记录保留在页面内存中，退出登录或切换账号时清除。FastAPI 独立处理每条消息。
+
+**🐛 修复**
+
+- 🌐 Windows Nginx 为入口 HTML 禁用旧缓存验证，避免浏览器继续使用缺少助手入口的页面。代理保留 AI 服务停机和超时的状态码，供前端显示对应提示。
 
 

@@ -147,5 +147,10 @@ public class EmpServiceImpl implements EmpService {
         return null;
     }
 
+    @Override
+    public List<Emp> list_all(Emp emp) {
+        return empMapper.list_all(emp);
+    }
+
 
 }

@@ -18,4 +18,6 @@ public interface StudentService {
     void updateStudent(Student student);
 
     void updateStudentViolation(Integer id, Integer score);
+
+    Student listAllStudents(Student student);
 }

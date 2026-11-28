@@ -9,6 +9,16 @@ target/
 *.war
 *.log
 
+# Python AI backend
+/ai-backend/**/.env
+/ai-backend/**/.env.*
+!/ai-backend/**/.env.example
+/ai-backend/**/.venv/
+/ai-backend/**/__pycache__/
+/ai-backend/**/*.py[cod]
+/ai-backend/**/.ruff_cache/
+/ai-backend/FastAPIProject/test_main.http
+
 # Frontend
 node_modules/
 # 注意：不要忽略 dist/，前端构建产物需要提交，否则部署后 nginx 目录为空

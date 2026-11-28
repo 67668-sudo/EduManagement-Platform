@@ -58,5 +58,10 @@ public class StudentController {
         return Result.success();
     }
 
+    @PostMapping("/list_all")
+    public Result listAllStudents(@RequestBody Student student) {
+        log.info("listAllStudents");
+        return Result.success(studentService.listAllStudents(student));
+    }
 
 }

@@ -64,4 +64,10 @@ public class ClazzController {
         return Result.success(clazzs);
     }
 
+    @PostMapping("/list_all")
+    public Result teacher_only(@RequestBody Clazz clazz) {
+        List<Clazz> clazzs = clazzService.list_all(clazz);
+        return Result.success(clazzs);
+    }
+
 }

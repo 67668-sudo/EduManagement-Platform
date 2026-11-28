@@ -28,4 +28,6 @@ public interface ClazzMapper {
 
     @Select("select * from clazz")
     List<Clazz> list();
+
+    List<Clazz> list_all(Clazz clazz);
 }

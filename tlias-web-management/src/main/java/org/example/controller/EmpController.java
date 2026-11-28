@@ -63,4 +63,10 @@ public class EmpController {
         return Result.success(empService.list());
     }
 
+    @PostMapping("/list_all")
+    public Result list_all(@RequestBody Emp emp){
+        log.info("按照条件去查询员工");
+        return Result.success(empService.list_all(emp));
+    }
+
 }

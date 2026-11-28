@@ -29,12 +29,11 @@ public class DeptController {
 
     @LogOperation
     @DeleteMapping("/depts")
-    public Result delete(Integer id){
-//        System.out.println("删除id为"+id+"的数据");
+    public Result delete(@RequestParam("id") Integer id){
         log.info("删除id为{}的数据", id);
         deptService.delete(id);
         return Result.success();
-    }//通过前端url传参
+    }
 
     @LogOperation
     @PostMapping("/depts")
@@ -54,9 +53,15 @@ public class DeptController {
 
     @GetMapping("/depts/{id}")
     public Result getInfo(@PathVariable("id") Integer id){
-//        System.out.println("查询id为"+id+"的数据");
         log.info("查询id为{}的数据", id);
         Dept dept = deptService.getById(id);
         return Result.success(dept);
+    }
+
+    @PostMapping("/depts/list_all/{dept_name}")
+    public Result listAll(@PathVariable("dept_name") String dept_name){
+        log.info("查询全部的数据");
+        List<Dept> deptList = deptService.list_all(dept_name);
+        return Result.success(deptList);
     }
 }
