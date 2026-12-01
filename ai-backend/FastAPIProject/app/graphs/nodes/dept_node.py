@@ -11,12 +11,9 @@ class DeptNode:
 
     def __init__(self):
         self.model = init_chat_model("deepseek-flash")
-
     async def dept(self,
                    state: AssistantState,
                    runtime: Runtime[AssistantContext]):
-
-        message = state["message"]
 
         token = runtime.context["token"]
 
@@ -25,7 +22,8 @@ class DeptNode:
         agent = create_dept_agent(self.model, tools)
 
         result = await agent.ainvoke({
-            "messages":[HumanMessage(content=message)]
+            "messages":
+                state.get("messages", [])
         })
 
         response = result["messages"][-1].content

@@ -8,19 +8,15 @@ from app.graphs.state import AssistantState, AssistantContext
 from app.tools.student_tools import create_student_tools
 from app.agents.student_agent import create_student_agent
 
-
 class StudentNode:
 
     def __init__(self):
         self.model = init_chat_model("deepseek-flash")
-
     async def student(self,
                 state:AssistantState,
                 runtime:Runtime[AssistantContext]):
 
         print("student node")
-
-        message = state["message"]
 
         token = runtime.context["token"]
 
@@ -29,11 +25,9 @@ class StudentNode:
         agent = create_student_agent(self.model, tools)
 
         result = await agent.ainvoke({
-            "messages":[
-                HumanMessage(content=message)
-            ]
+            "messages":
+                state.get("messages", [])
         })
-
         response = result["messages"][-1].content
 
         return {

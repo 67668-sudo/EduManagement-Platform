@@ -1,7 +1,8 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowReactive, watch } from 'vue'
 import { sendChatMessage } from './api.js'
 import { readLoginSession } from './auth.js'
+import { createConversation, loadConversationState, saveConversationState } from './conversations.js'
 
 const props = defineProps({
   accountId: { type: String, required: true },
@@ -15,35 +16,65 @@ const suggestions = [
   '为学生【姓名】添加一条违纪记录',
 ]
 
+const conversationState = reactive(loadConversationState(props.accountId))
+const pendingRequests = shallowReactive(new Map())
+const drafts = shallowReactive(new Map())
+const conversationErrors = shallowReactive(new Map())
 const isOpen = ref(false)
-const isSending = ref(false)
-const connection = ref('waiting')
-const draft = ref('')
-const messages = ref([])
-const errorMessage = ref('')
+const storageError = ref(false)
 const launcher = ref(null)
 const panel = ref(null)
 const transcript = ref(null)
 const composer = ref(null)
-let messageId = 0
-let request = null
+const conversationList = ref(null)
+
+const activeConversation = computed(() =>
+  conversationState.conversations.find((conversation) => conversation.id === conversationState.activeId),
+)
+const messages = computed(() => activeConversation.value.messages)
+const isSending = computed(() => pendingRequests.has(conversationState.activeId))
+const conversationError = computed(() => conversationErrors.get(conversationState.activeId))
+const errorMessage = computed(() => conversationError.value?.message ?? '')
+const draft = computed({
+  get: () => drafts.get(conversationState.activeId) ?? '',
+  set: (value) => drafts.set(conversationState.activeId, value),
+})
+
+const connection = computed(() => {
+  if (isSending.value) return 'working'
+  if (errorMessage.value) return 'error'
+  return activeConversation.value.threadId ? 'online' : 'waiting'
+})
 
 const statusLabel = computed(() => {
-  if (isSending.value) return '正在处理'
+  if (connection.value === 'working') return '正在处理'
   if (connection.value === 'online') return '在线'
   if (connection.value === 'error') return '发送失败'
   return '待连接'
 })
 
-watch([isOpen, () => messages.value.length, isSending, errorMessage], () => {
+watch([isOpen, () => conversationState.activeId, () => messages.value.length, isSending, errorMessage, storageError], () => {
   if (!transcript.value) return
-  const hasContent = messages.value.length > 0 || errorMessage.value
+  const hasContent = messages.value.length > 0 || errorMessage.value || storageError.value
   transcript.value.scrollTop = hasContent ? transcript.value.scrollHeight : 0
 }, { flush: 'post' })
 
 onBeforeUnmount(() => {
-  request?.abort()
+  for (const controller of pendingRequests.values()) controller.abort()
+  pendingRequests.clear()
 })
+
+function persistConversations() {
+  if (readLoginSession()?.accountId !== props.accountId) return
+  storageError.value = !saveConversationState(props.accountId, conversationState)
+}
+
+function showActiveConversation() {
+  conversationList.value?.querySelector('[aria-pressed="true"]')?.scrollIntoView({
+    block: 'nearest',
+    inline: 'nearest',
+  })
+}
 
 async function togglePanel() {
   if (isOpen.value) {
@@ -52,6 +83,7 @@ async function togglePanel() {
   }
   isOpen.value = true
   await nextTick()
+  showActiveConversation()
   panel.value?.focus({ preventScroll: true })
 }
 
@@ -75,62 +107,121 @@ function chooseSuggestion(suggestion) {
   nextTick(() => composer.value?.setSelectionRange(start, end + 1))
 }
 
+function selectConversation(id) {
+  if (id === conversationState.activeId) return
+  conversationState.activeId = id
+  persistConversations()
+  nextTick(showActiveConversation)
+}
+
+function newConversation() {
+  if (readLoginSession()?.accountId !== props.accountId) return
+  const conversation = createConversation()
+  conversationState.conversations.unshift(conversation)
+  selectConversation(conversation.id)
+}
+
+function deleteConversation() {
+  if (readLoginSession()?.accountId !== props.accountId) return
+
+  const { activeId, conversations } = conversationState
+  const index = conversations.findIndex(({ id }) => id === activeId)
+  const next = conversations[index + 1] ?? conversations[index - 1] ?? createConversation()
+
+  pendingRequests.get(activeId)?.abort()
+  pendingRequests.delete(activeId)
+  drafts.delete(activeId)
+  conversationErrors.delete(activeId)
+  conversations.splice(index, 1)
+  if (!conversations.length) conversations.push(next)
+  selectConversation(next.id)
+}
+
 function clearChat() {
-  if (isSending.value) return
-  messages.value = []
-  draft.value = ''
-  errorMessage.value = ''
+  const conversation = activeConversation.value
+  if (pendingRequests.has(conversation.id)) return
+  conversation.threadId = null
+  conversation.title = '新对话'
+  conversation.messages = []
+  conversation.updatedAt = new Date().toISOString()
+  drafts.delete(conversation.id)
+  conversationErrors.delete(conversation.id)
+  persistConversations()
   panel.value?.focus({ preventScroll: true })
 }
 
 function onComposerKeydown(event) {
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return
   event.preventDefault()
-  if (!event.repeat) void submitMessage()
+  if (!event.repeat) submitMessage()
 }
 
-function appendMessage(role, text) {
-  messages.value.push({ id: ++messageId, role, text })
-}
-
-async function submitMessage() {
+function submitMessage() {
   const message = draft.value.trim()
-  if (!message || isSending.value) return
+  if (!message) return
+  void sendMessage({ message, threadId: activeConversation.value.threadId })
+}
+
+function retryMessage() {
+  const attempt = conversationError.value?.attempt
+  if (!attempt) return
+  void sendMessage(attempt, true)
+  composer.value?.focus({ preventScroll: true })
+}
+
+async function sendMessage(attempt, retry = false) {
+  const conversation = activeConversation.value
+  const { message, threadId } = attempt
+  if (pendingRequests.has(conversation.id)) return
 
   const session = readLoginSession()
   if (!session || session.accountId !== props.accountId) {
-    errorMessage.value = '登录状态已失效，请重新登录后发送。'
+    conversationErrors.set(conversation.id, {
+      message: '登录状态已失效，请重新登录后发送。',
+      attempt: retry ? attempt : null,
+    })
     return
   }
 
   const controller = new AbortController()
-  request = controller
-  isSending.value = true
-  errorMessage.value = ''
-  draft.value = ''
-  appendMessage('user', message)
+  pendingRequests.set(conversation.id, controller)
+  conversationErrors.delete(conversation.id)
+  if (!retry) {
+    drafts.delete(conversation.id)
+    if (!conversation.messages.length) {
+      const title = Array.from(message.replace(/\s+/g, ' '))
+      conversation.title = `${title.slice(0, 28).join('')}${title.length > 28 ? '…' : ''}`
+    }
+    conversation.messages.push({ role: 'user', text: message })
+    conversation.updatedAt = new Date().toISOString()
+    persistConversations()
+  }
 
   try {
-    const replies = await sendChatMessage(message, {
+    const { replies, threadId: updatedThreadId } = await sendChatMessage(message, {
       token: session.token,
+      threadId,
       signal: controller.signal,
     })
     if (controller.signal.aborted || readLoginSession()?.accountId !== props.accountId) return
 
-    connection.value = 'online'
-    for (const reply of replies) appendMessage('assistant', reply)
+    conversation.threadId = updatedThreadId
+    for (const reply of replies) conversation.messages.push({ role: 'assistant', text: reply })
+    conversation.updatedAt = new Date().toISOString()
+    persistConversations()
+    if (!replies.length) conversationErrors.set(conversation.id, { message: 'AI 助手未返回可显示的回复。' })
   } catch (error) {
     if (controller.signal.aborted || readLoginSession()?.accountId !== props.accountId) return
 
-    connection.value = 'error'
-    errorMessage.value = error?.message || '暂时无法获取助手回复，请稍后再试。'
+    conversationErrors.set(conversation.id, {
+      message: error?.message || '暂时无法获取助手回复，请稍后再试。',
+      attempt,
+    })
   } finally {
-    if (request === controller) {
-      request = null
-      isSending.value = false
-    }
+    if (pendingRequests.get(conversation.id) === controller) pendingRequests.delete(conversation.id)
   }
 }
+
 </script>
 
 <template>
@@ -148,14 +239,14 @@ async function submitMessage() {
         <span class="assistant-mark" aria-hidden="true">✦</span>
         <div class="assistant-heading">
           <h2 id="tlias-ai-heading">TLias AI 智能助手</h2>
-          <span class="assistant-status" :class="`status-${isSending ? 'working' : connection}`">
+          <span class="assistant-status" :class="`status-${connection}`">
             {{ statusLabel }}
           </span>
         </div>
         <button
           type="button"
           class="assistant-action"
-          :disabled="isSending || (!messages.length && !draft && !errorMessage)"
+          :disabled="isSending || (!messages.length && !activeConversation.threadId && !draft && !errorMessage)"
           aria-label="清空聊天"
           @click="clearChat"
         >
@@ -166,11 +257,30 @@ async function submitMessage() {
         </button>
       </header>
 
+      <nav class="assistant-conversations" aria-label="会话列表">
+        <button type="button" class="assistant-new" @click="newConversation">新建对话</button>
+        <div ref="conversationList" class="assistant-conversation-list">
+          <button
+            v-for="conversation in conversationState.conversations"
+            :key="conversation.id"
+            type="button"
+            class="assistant-conversation"
+            :aria-pressed="conversation.id === conversationState.activeId"
+            :aria-busy="pendingRequests.has(conversation.id)"
+            :title="conversation.title"
+            @click="selectConversation(conversation.id)"
+          >
+            {{ conversation.title }}
+          </button>
+        </div>
+        <button type="button" class="assistant-delete" @click="deleteConversation">删除对话</button>
+      </nav>
+
       <div ref="transcript" class="assistant-transcript">
         <div v-if="!messages.length" class="assistant-welcome">
           <h3>你好，我是 TLias AI 智能管理助手</h3>
           <p>你可以用自然语言查询或管理员工、部门、班级和学生，也可以处理学生违纪记录。</p>
-          <p>每条请求独立处理，请在消息里写明对象和操作。</p>
+          <p>可以在当前对话中继续追问，也可以新建对话处理其他事项。</p>
           <ul class="assistant-suggestions" aria-label="快捷示例">
             <li v-for="suggestion in suggestions" :key="suggestion">
               <button type="button" @click="chooseSuggestion(suggestion)">
@@ -180,10 +290,10 @@ async function submitMessage() {
           </ul>
         </div>
 
-        <div v-else role="log" aria-label="聊天记录" class="assistant-log">
+        <div v-else :key="conversationState.activeId" role="log" aria-label="聊天记录" class="assistant-log">
           <article
-            v-for="message in messages"
-            :key="message.id"
+            v-for="(message, index) in messages"
+            :key="index"
             class="assistant-message"
             :class="`message-${message.role}`"
           >
@@ -196,7 +306,21 @@ async function submitMessage() {
           <span class="assistant-spinner" aria-hidden="true"></span>
           AI 正在处理请求
         </div>
-        <div v-if="errorMessage" class="assistant-error" role="alert">{{ errorMessage }}</div>
+        <div v-if="errorMessage" class="assistant-error">
+          <span role="alert">{{ errorMessage }}</span>
+          <button
+            v-if="conversationError?.attempt && !isSending"
+            type="button"
+            class="assistant-retry"
+            aria-label="重试发送"
+            @click="retryMessage"
+          >
+            重试
+          </button>
+        </div>
+        <div v-if="storageError" class="assistant-error" role="status">
+          无法保存聊天记录，刷新后可能无法恢复。
+        </div>
       </div>
 
       <form class="assistant-composer" @submit.prevent="submitMessage">
@@ -429,6 +553,73 @@ async function submitMessage() {
   color: var(--assistant-blue);
 }
 
+.assistant-conversations {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--assistant-line);
+}
+
+.assistant-conversation-list {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 3px;
+  scrollbar-width: thin;
+}
+
+.assistant-new,
+.assistant-delete,
+.assistant-conversation {
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--assistant-line);
+  border-radius: 8px;
+  background: var(--assistant-surface);
+  color: var(--assistant-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.assistant-new,
+.assistant-delete {
+  flex: none;
+}
+
+.assistant-new {
+  color: var(--assistant-blue);
+}
+
+.assistant-delete {
+  color: var(--el-color-danger-dark-2, #a33d36);
+}
+
+.assistant-delete:hover {
+  background: var(--el-color-danger-light-9, #fff1ec);
+}
+
+.assistant-conversation {
+  max-width: 136px;
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.assistant-new:hover,
+.assistant-conversation:hover,
+.assistant-conversation[aria-pressed='true'] {
+  background: var(--assistant-tint);
+  color: var(--assistant-blue);
+}
+
+.assistant-conversation[aria-busy='true'] {
+  border-color: var(--assistant-blue);
+}
+
 .assistant-transcript {
   min-height: 0;
   flex: 1;
@@ -543,8 +734,25 @@ async function submitMessage() {
 }
 
 .assistant-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   background: #fff1ec;
   color: #8a372a;
+}
+
+.assistant-retry {
+  padding: 2px 7px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+}
+
+.assistant-retry:hover {
+  background: #ffe5dc;
 }
 
 .assistant-composer {

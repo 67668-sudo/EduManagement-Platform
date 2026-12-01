@@ -69,7 +69,7 @@
 
 ## 🚀 快速体验
 
-### v6 AI 助手（Windows 本地）
+### v6.1 AI 助手（Windows 本地）
 
 1. 按[业务后端运行说明](tlias-web-management/README.md)准备 MySQL、Redis 并启动 Java 服务，端口为 `8080`。
 2. 在 `ai-backend/FastAPIProject` 中配置环境变量 `DEEPSEEK_API_KEY`，也可以写入该目录下的本机 `.env`。使用 `uv` 安装依赖并启动 FastAPI。
@@ -87,7 +87,7 @@
    ```
 
 4. 将支持 `http_sub_module` 的 Windows Nginx 可执行文件放在 `nginx-1.22.0-web` 目录，在该目录运行 `./nginx.exe -t` 检查配置，再运行 `./nginx.exe` 启动。如果 Nginx 已在运行，使用 `./nginx.exe -s reload` 加载配置。
-5. 打开 [http://localhost:90/](http://localhost:90/)，使用现有账号登录，点击管理页面右下角的助手。首次联调可以发送「查询所有部门」。
+5. 打开 [http://localhost:90/](http://localhost:90/)，使用现有账号登录，点击管理页面右下角的助手。验证多轮对话时，先发送「查询员工【姓名】的信息」，等助手询问查询条件后，在同一对话回复「全部吧」。
 
 Windows Nginx 将 `/api/` 转发到 Java `8080`，将 `/ai/chat` 转发到 FastAPI `8001`。Python 通过当前用户的 `token` 请求头调用 Java 接口。模型密钥和 Python 虚拟环境保存在本机。
 
@@ -270,5 +270,18 @@ mvn clean package -DskipTests
 **🐛 修复**
 
 - 🌐 Windows Nginx 为入口 HTML 禁用旧缓存验证，避免浏览器继续使用缺少助手入口的页面。代理保留 AI 服务停机和超时的状态码，供前端显示对应提示。
+
+---
+
+### 🎮 v6.1 · 2026-12-01 · AI 多轮对话与上下文理解
+
+**✨ 新增**
+
+- 💬 AI 结合会话历史判断最新一条消息的意图。例如，在员工查询中追问「全部吧」，助手可以接着查询全部员工。
+- 🧵 同一对话复用 `thread_id`。LangGraph 使用内存 Checkpointer 保存消息历史，供意图识别和业务 Agent 读取。FastAPI 重启后会重新建立上下文。
+
+**🐛 修复**
+
+- 📝 接口只返回本轮生成的回复，避免上一轮的追问和本轮查询结果一起重复显示。
 
 

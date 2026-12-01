@@ -10,10 +10,7 @@ class EmpNode:
 
     def __init__(self):
         self.model = init_chat_model("deepseek-flash")
-
     async def emp(self, state: AssistantState, runtime: Runtime[AssistantContext]):
-
-        message = state["message"]
 
         token = runtime.context["token"]
 
@@ -21,10 +18,11 @@ class EmpNode:
 
         agent = create_emp_agent(self.model,tools)
 
-        result = await agent.ainvoke({
-            "messages":[HumanMessage(content=message)]
-        })
+        history = state.get("messages", [])
 
+        result = await agent.ainvoke({
+            "messages": history
+        })
         response = result["messages"][-1].content
 
         return {

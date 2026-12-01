@@ -1,6 +1,7 @@
 const requestTimeout = 125_000
 const timeoutMessage = 'AI 请求超时。若涉及数据变更，请先到对应管理页面确认结果。'
 const responseMessage = 'AI 助手未返回可显示的回复。'
+const missingThreadMessage = 'AI 服务未返回会话标识，请确认后端支持多会话。'
 
 function statusMessage(status) {
   switch (status) {
@@ -16,9 +17,12 @@ function statusMessage(status) {
   }
 }
 
-export async function sendChatMessage(message, { token, signal } = {}) {
+export async function sendChatMessage(message, { token, threadId = null, signal } = {}) {
   if (!token) throw new Error('请登录后再使用 AI 助手。')
   signal?.throwIfAborted()
+
+  const body = { message }
+  if (threadId !== null) body.thread_id = threadId
 
   const controller = new AbortController()
   const abort = () => controller.abort(signal.reason)
@@ -33,10 +37,18 @@ export async function sendChatMessage(message, { token, signal } = {}) {
     const response = await fetch('/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', token },
-      body: JSON.stringify({ message }),
+      body: JSON.stringify(body),
       signal: controller.signal,
     })
 
+    if (response.status === 422 && threadId === null) {
+      const validation = await response.json().catch(() => null)
+      if (Array.isArray(validation?.detail) && validation.detail.some((issue) =>
+        issue?.loc?.[0] === 'body' && issue.loc[1] === 'thread_id'
+      )) {
+        throw new Error('AI 服务暂不接受新会话请求，请确认多会话接口已更新。')
+      }
+    }
     if (!response.ok) throw new Error(statusMessage(response.status))
 
     const data = await response.json()
@@ -44,9 +56,18 @@ export async function sendChatMessage(message, { token, signal } = {}) {
       throw new Error(responseMessage)
     }
 
-    const replies = data.replies.filter((reply) => reply.trim())
-    if (!replies.length) throw new Error(responseMessage)
-    return replies
+    const responseThreadId = data.thread_id
+    if (typeof responseThreadId !== 'string' || !responseThreadId.trim()) {
+      throw new Error(missingThreadMessage)
+    }
+    if (threadId !== null && responseThreadId !== threadId) {
+      throw new Error('AI 服务返回的会话标识与当前请求不一致。')
+    }
+
+    return {
+      replies: data.replies.filter((reply) => reply.trim()),
+      threadId: responseThreadId,
+    }
   } catch (error) {
     if (signal?.aborted) throw signal.reason
     if (timedOut) throw new Error(timeoutMessage)

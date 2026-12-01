@@ -13,14 +13,14 @@ from app.graphs.nodes.emp_node import emp_node
 
 class MainGraph:
 
-    def mainGraph(self):
+    def mainGraph(self, checkpointer):
         def route_by_intent(state: AssistantState):
             intents = state.get("intents", [])
 
             targets = [
                 intent
                 for intent in intents
-                if intent in ["clazz","student","dept","emp","other"]
+                if intent in ["clazz","student","dept","emp"]
             ]
             print("targets开始")
             print(targets)
@@ -42,6 +42,6 @@ class MainGraph:
         builder.add_edge("dept", "result")
         builder.add_edge("emp", "result")
         builder.add_edge("result", END)
-        graph = builder.compile()
+        graph = builder.compile(checkpointer=checkpointer)
         return graph
 
